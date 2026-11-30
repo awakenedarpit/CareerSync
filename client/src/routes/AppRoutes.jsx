@@ -147,14 +147,38 @@ export default function AppRoutes() {
           <Route path="company-intelligence" element={<CompanyIntelligence />} />
           <Route path="learning-path" element={<LearningPath />} />
           <Route path="mock-drives" element={<MockDrives />} />
+          <Route path="mock-drive" element={<MockDrives />} />
+          <Route path="mockdrive" element={<MockDrives />} />
+          <Route path="mock-drives/aptitude" element={<AptitudeAssessment />} />
+          <Route path="mock-drives/coding" element={<TechnicalCoding />} />
+          <Route path="mock-drives/technical" element={<TechnicalCoding />} />
+          <Route path="mock-drives/interview" element={<InterviewPractice />} />
+          <Route path="mock-drives/reports" element={<PerformanceReport />} />
+          <Route path="mock-drives/reports/:reportId" element={<PerformanceReport />} />
+          <Route path="mock-drive/aptitude" element={<AptitudeAssessment />} />
+          <Route path="mock-drive/coding" element={<TechnicalCoding />} />
+          <Route path="mock-drive/technical" element={<TechnicalCoding />} />
+          <Route path="mock-drive/interview" element={<InterviewPractice />} />
+          <Route path="mock-drive/reports" element={<PerformanceReport />} />
+          <Route path="mock-drive/reports/:reportId" element={<PerformanceReport />} />
           <Route path="assessment/aptitude" element={<AptitudeAssessment />} />
           <Route path="assessment/coding" element={<TechnicalCoding />} />
           <Route path="assessment/interview" element={<InterviewPractice />} />
           <Route path="assessment/report" element={<PerformanceReport />} />
+          <Route path="assessment/reports" element={<PerformanceReport />} />
+          <Route path="assessment/reports/:reportId" element={<PerformanceReport />} />
           <Route path="applications" element={<Applications />} />
           <Route path="offers" element={<StudentOffers />} />
           <Route path="knowledge-graph" element={<KnowledgeGraph />} />
           <Route path="privacy" element={<PrivacyConsent />} />
+          <Route path="privacy-consent" element={<PrivacyConsent />} />
+          <Route path="privacy-and-consent" element={<PrivacyConsent />} />
+          <Route path="privacy-concern" element={<PrivacyConsent />} />
+          <Route path="privacy-and-concern" element={<PrivacyConsent />} />
+          <Route path="profile/mock-drive" element={<MockDrives />} />
+          <Route path="profile/mock-drives" element={<MockDrives />} />
+          <Route path="profile/privacy" element={<PrivacyConsent />} />
+          <Route path="profile/privacy-consent" element={<PrivacyConsent />} />
           <Route path="settings" element={<StudentSettings />} />
         </Route>
 

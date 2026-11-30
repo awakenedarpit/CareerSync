@@ -60,6 +60,7 @@ export interface DownloadResult {
 export interface SignedUrlOptions {
   expiresInSeconds?: number;
   downloadFilename?: string;
+  disposition?: 'inline' | 'attachment';
 }
 
 export interface StorageConfig {

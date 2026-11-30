@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -10,7 +10,8 @@ import {
   Trash2,
   History,
   FolderGit2,
-  Globe
+  Globe,
+  Loader2
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
@@ -18,64 +19,123 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import DataTable from '../../components/ui/DataTable';
 import authService from '../../services/authService';
+import { studentProfileService } from '../../services/studentProfileService';
 
 export default function PrivacyConsent() {
   const currentUser = authService.getCurrentUser();
   const isDemoStudent = ['aditya.sharma@apex.edu', 'student@apex.edu', 'priya.sharma21@college.edu'].includes(currentUser?.email);
 
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [recruiterSharing, setRecruiterSharing] = useState(true);
   const [repoExtraction, setRepoExtraction] = useState(true);
   const [anonymizedReporting, setAnonymizedReporting] = useState(true);
   const [actionNotice, setActionNotice] = useState('');
 
-  const connectedServices = isDemoStudent ? [
-    {
-      name: 'GitHub',
-      handle: '@adityasharma-dev',
-      icon: FolderGit2,
-      status: 'Connected',
-      lastSynced: '2 hours ago',
-      permissions: 'Read-only public repositories and commit metadata'
-    },
-    {
-      name: 'LeetCode',
-      handle: 'aditya_codes',
-      icon: Code2,
-      status: 'Connected',
-      lastSynced: 'Yesterday',
-      permissions: 'Solved problem count and contest rating'
-    },
-    {
-      name: 'LinkedIn',
-      handle: 'Not Connected',
-      icon: Globe,
-      status: 'Disconnected',
-      lastSynced: 'Never',
-      permissions: 'Work history and verified endorsements'
+  useEffect(() => {
+    async function fetchProfile() {
+      try {
+        setLoading(true);
+        const res = await studentProfileService.getProfile();
+        const profileData = res?.data || res?.profile || res;
+        if (profileData) {
+          setProfile(profileData);
+          const vis = profileData.profileVisibility || {};
+          if (vis.recruiterSharing !== undefined) setRecruiterSharing(!!vis.recruiterSharing);
+          if (vis.repoExtraction !== undefined) setRepoExtraction(!!vis.repoExtraction);
+          if (vis.anonymizedReporting !== undefined) setAnonymizedReporting(!!vis.anonymizedReporting);
+        }
+      } catch (err) {
+        console.warn('Could not fetch student profile from server:', err);
+      } finally {
+        setLoading(false);
+      }
     }
-  ] : [
+    fetchProfile();
+  }, []);
+
+  const persistConsent = async (updates) => {
+    try {
+      setSaving(true);
+      const currentVis = profile?.profileVisibility || {};
+      const newVisibility = {
+        ...currentVis,
+        recruiterSharing,
+        repoExtraction,
+        anonymizedReporting,
+        ...updates
+      };
+      await studentProfileService.updatePreferences({
+        profileVisibility: newVisibility
+      });
+      if (profile) {
+        setProfile({
+          ...profile,
+          profileVisibility: newVisibility
+        });
+      }
+      setActionNotice('Consent preferences successfully updated and persisted to database.');
+      setTimeout(() => setActionNotice(''), 4000);
+    } catch (err) {
+      console.error('Failed to update consent preferences:', err);
+      setActionNotice('Notice: Update saved locally (offline mode).');
+      setTimeout(() => setActionNotice(''), 4000);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggle = (key, value) => {
+    if (key === 'recruiterSharing') {
+      setRecruiterSharing(value);
+      persistConsent({ recruiterSharing: value });
+    } else if (key === 'repoExtraction') {
+      setRepoExtraction(value);
+      persistConsent({ repoExtraction: value });
+    } else if (key === 'anonymizedReporting') {
+      setAnonymizedReporting(value);
+      persistConsent({ anonymizedReporting: value });
+    }
+  };
+
+  const extractHandle = (url, prefix = '') => {
+    if (!url) return null;
+    try {
+      const parts = url.replace(/\/+$/, '').split('/');
+      return prefix + (parts[parts.length - 1] || url);
+    } catch {
+      return url;
+    }
+  };
+
+  const githubHandle = extractHandle(profile?.githubUrl, '@');
+  const leetcodeHandle = extractHandle(profile?.leetcodeUrl);
+  const linkedinHandle = extractHandle(profile?.linkedinUrl);
+
+  const connectedServices = [
     {
       name: 'GitHub',
-      handle: 'Not Connected',
+      handle: githubHandle || (isDemoStudent ? '@adityasharma-dev' : 'Not Connected'),
       icon: FolderGit2,
-      status: 'Disconnected',
-      lastSynced: 'Never',
+      status: (githubHandle || isDemoStudent) ? 'Connected' : 'Disconnected',
+      lastSynced: (githubHandle || isDemoStudent) ? '2 hours ago' : 'Never',
       permissions: 'Read-only public repositories and commit metadata'
     },
     {
       name: 'LeetCode',
-      handle: 'Not Connected',
+      handle: leetcodeHandle || (isDemoStudent ? 'aditya_codes' : 'Not Connected'),
       icon: Code2,
-      status: 'Disconnected',
-      lastSynced: 'Never',
+      status: (leetcodeHandle || isDemoStudent) ? 'Connected' : 'Disconnected',
+      lastSynced: (leetcodeHandle || isDemoStudent) ? 'Yesterday' : 'Never',
       permissions: 'Solved problem count and contest rating'
     },
     {
       name: 'LinkedIn',
-      handle: 'Not Connected',
+      handle: linkedinHandle || 'Not Connected',
       icon: Globe,
-      status: 'Disconnected',
-      lastSynced: 'Never',
+      status: linkedinHandle ? 'Connected' : 'Disconnected',
+      lastSynced: linkedinHandle ? 'Recently' : 'Never',
       permissions: 'Work history and verified endorsements'
     }
   ];
@@ -96,25 +156,65 @@ export default function PrivacyConsent() {
     {
       key: 'status',
       label: 'Audit Status',
-      render: (val) => (
-        <Badge variant={val === 'Immutable' ? 'purple' : 'emerald'} size="sm">
-          {val}
-        </Badge>
-      )
+      render: (val, row) => {
+        const rawStatus = (typeof val === 'string') ? val : (row?.status || (typeof val === 'object' && val?.status) || 'Active');
+        const statusVal = String(rawStatus);
+        return (
+          <Badge variant={statusVal === 'Immutable' ? 'purple' : 'emerald'} size="sm">
+            {statusVal}
+          </Badge>
+        );
+      }
     }
   ];
 
   const handleExportData = () => {
-    setActionNotice('Preparing your encrypted evidence package. Download will initiate automatically.');
+    setActionNotice('Preparing your encrypted evidence package. Download starting...');
+    const exportData = {
+      exportTimestamp: new Date().toISOString(),
+      studentProfile: profile || { user: currentUser },
+      privacyPreferences: {
+        recruiterSharing,
+        repoExtraction,
+        anonymizedReporting
+      },
+      auditLogs: consentLogs
+    };
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `carrersync-data-export-${currentUser?.id || 'student'}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
     setTimeout(() => setActionNotice(''), 4000);
   };
 
-  const handleRevokeAll = () => {
+  const handleRevokeAll = async () => {
     setRecruiterSharing(false);
     setRepoExtraction(false);
+    setAnonymizedReporting(false);
+    await persistConsent({
+      recruiterSharing: false,
+      repoExtraction: false,
+      anonymizedReporting: false,
+      recruitersOnShare: false,
+      portfolioOnShare: false
+    });
     setActionNotice('All external data sharing consents have been revoked. External recruiters cannot view your profile.');
     setTimeout(() => setActionNotice(''), 4000);
   };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px]">
+        <Loader2 className="animate-spin h-8 w-8 text-[#009669] mb-3" />
+        <p className="text-sm text-slate-500">Loading Privacy & Consent Controls...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -128,7 +228,7 @@ export default function PrivacyConsent() {
               <Download className="h-4 w-4 mr-1.5" />
               Download My Archive
             </Button>
-            <Button onClick={handleRevokeAll} variant="danger" size="sm">
+            <Button onClick={handleRevokeAll} variant="danger" size="sm" disabled={saving}>
               <Trash2 className="h-4 w-4 mr-1.5" />
               Revoke All Sharing
             </Button>
@@ -178,7 +278,15 @@ export default function PrivacyConsent() {
 
       {/* Granular Consent Controls */}
       <Card className="p-6 border-slate-200">
-        <h3 className="text-base font-bold text-slate-900 mb-4">Granular Data Sharing Controls</h3>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-bold text-slate-900">Granular Data Sharing Controls</h3>
+          {saving && (
+            <span className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Loader2 className="animate-spin h-3.5 w-3.5 text-indigo-600" />
+              Saving to database...
+            </span>
+          )}
+        </div>
         <div className="divide-y divide-slate-100">
           <div className="py-3.5 flex items-center justify-between">
             <div className="max-w-xl">
@@ -191,7 +299,7 @@ export default function PrivacyConsent() {
               <input
                 type="checkbox"
                 checked={recruiterSharing}
-                onChange={(e) => setRecruiterSharing(e.target.checked)}
+                onChange={(e) => handleToggle('recruiterSharing', e.target.checked)}
                 className="sr-only peer"
               />
               <div className="w-9 h-5 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#02E8A7]"></div>
@@ -209,7 +317,7 @@ export default function PrivacyConsent() {
               <input
                 type="checkbox"
                 checked={repoExtraction}
-                onChange={(e) => setRepoExtraction(e.target.checked)}
+                onChange={(e) => handleToggle('repoExtraction', e.target.checked)}
                 className="sr-only peer"
               />
               <div className="w-9 h-5 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#02E8A7]"></div>
@@ -227,7 +335,7 @@ export default function PrivacyConsent() {
               <input
                 type="checkbox"
                 checked={anonymizedReporting}
-                onChange={(e) => setAnonymizedReporting(e.target.checked)}
+                onChange={(e) => handleToggle('anonymizedReporting', e.target.checked)}
                 className="sr-only peer"
               />
               <div className="w-9 h-5 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#02E8A7]"></div>

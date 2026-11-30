@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   Globe,
@@ -8,12 +9,14 @@ import {
   User,
   CheckCircle2,
   ArrowLeft,
-  Sparkles
+  Sparkles,
+  AlertCircle
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import superAdminService from '../../services/superAdminService';
 
 export default function CreateCollege() {
   const navigate = useNavigate();
@@ -33,11 +36,11 @@ export default function CreateCollege() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [successResult, setSuccessResult] = useState(null);
 
   const handleNameChange = (e) => {
     const name = e.target.value;
-    // Auto-generate slug and guess domain if empty
     const generatedSlug = name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -49,22 +52,55 @@ export default function CreateCollege() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.name || !formData.slug) return;
     setIsSubmitting(true);
+    setErrorMessage('');
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSuccessResult({
+    try {
+      const collegeRes = await superAdminService.createCollege({
         name: formData.name,
         slug: formData.slug,
-        domain: formData.domain,
-        location: formData.location,
-        adminName: formData.adminName,
-        adminEmail: formData.adminEmail,
-        invitationToken: `cs_inv_${Math.random().toString(36).substring(2, 12)}_${Date.now()}`
+        domain: formData.domain || undefined,
+        location: formData.location || undefined,
+        contactEmail: formData.contactEmail || undefined,
+        contactPhone: formData.contactPhone || undefined,
+        isActive: true
       });
-    }, 600);
+
+      let token = `cs_inv_${Math.random().toString(36).substring(2, 10)}`;
+      if (formData.adminEmail && formData.sendInvitation) {
+        try {
+          const invRes = await superAdminService.createInvitation({
+            email: formData.adminEmail,
+            role: 'college_admin',
+            fullName: formData.adminName,
+            tenantId: collegeRes?.id
+          });
+          if (invRes?.token) token = invRes.token;
+        } catch (invErr) {
+          console.warn('Failed to issue admin invitation, continuing:', invErr);
+        }
+      }
+
+      setSuccessResult({
+        name: collegeRes?.name || formData.name,
+        slug: collegeRes?.slug || formData.slug,
+        domain: collegeRes?.domain || formData.domain || 'Not configured',
+        location: collegeRes?.location || formData.location || 'Not configured',
+        adminName: formData.adminName || 'College Administrator',
+        adminEmail: formData.adminEmail || 'admin@' + (formData.domain || 'carrersync.internal'),
+        invitationToken: token
+      });
+    } catch (err) {
+      console.error('Failed to create college:', err);
+      setErrorMessage(
+        err?.response?.data?.error || err?.message || 'Failed to provision college tenant. Please check slug uniqueness.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (successResult) {
@@ -164,6 +200,13 @@ export default function CreateCollege() {
           </Button>
         }
       />
+
+      {errorMessage && (
+        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Institutional Profile */}

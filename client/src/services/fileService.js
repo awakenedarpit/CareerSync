@@ -45,6 +45,16 @@ export const fileService = {
   },
 
   /**
+   * Requests a secure, short-lived presigned URL for direct document access.
+   * Can be used for in-browser PDF viewing or accelerated direct downloads.
+   */
+  async getSignedUrl(fileId, expiresInSeconds = 900, disposition = 'attachment') {
+    return apiClient.get(`/files/${fileId}/signed-url`, {
+      params: { expires_in: expiresInSeconds, disposition },
+    });
+  },
+
+  /**
    * Downloads a private document as a secure authenticated blob stream.
    * Automatically creates an in-browser download anchor.
    */

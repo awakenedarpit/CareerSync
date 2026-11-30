@@ -87,42 +87,59 @@ export default function MockDrives() {
     {
       key: 'attemptedAt',
       label: 'Date Attempted',
-      render: (val) => new Date(val).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      render: (val, row) => {
+        const rawDate = (typeof val === 'string' || typeof val === 'number') ? val : (row?.attemptedAt || Date.now());
+        const d = new Date(rawDate);
+        return isNaN(d.getTime()) ? 'Recent' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
     },
     {
       key: 'overallScore',
       label: 'Score',
-      render: (val) => (
-        <span className="font-semibold text-slate-800">{val}%</span>
-      )
+      render: (val, row) => {
+        const score = typeof val === 'number' ? val : (typeof val === 'string' ? val : (row?.overallScore ?? row?.overallCompositeScore ?? 0));
+        return (
+          <span className="font-semibold text-slate-800">{score}%</span>
+        );
+      }
     },
     {
       key: 'percentile',
       label: 'Cohort Rank',
-      render: (val) => (
-        <Badge variant="aqua" size="sm">{val}</Badge>
-      )
+      render: (val, row) => {
+        const rank = (typeof val === 'string' || typeof val === 'number') ? val : (row?.percentileRank ? `${row.percentileRank}th` : (row?.percentile || 'Top 15%'));
+        return (
+          <Badge variant="aqua" size="sm">{rank}</Badge>
+        );
+      }
     },
     {
       key: 'resultStatus',
       label: 'Result',
-      render: (val) => (
-        <Badge variant={val.includes('PASS') ? 'emerald' : 'amber'} size="sm">
-          {val.replace('_', ' ')}
-        </Badge>
-      )
+      render: (val, row) => {
+        const raw = (typeof val === 'string') ? val : (row?.resultStatus || row?.status || 'COMPLETED');
+        const status = String(raw);
+        return (
+          <Badge variant={status.includes('PASS') || status.includes('CLEARED') || status.includes('COMPLETED') ? 'emerald' : 'amber'} size="sm">
+            {status.replace('_', ' ')}
+          </Badge>
+        );
+      }
     },
     {
       key: 'actions',
       label: 'Actions',
-      render: (_, row) => (
-        <Link
-          to={`/student/mock-drives/reports/${row.id}`}
-          className="text-xs font-medium text-[#009669] hover:text-[#002020] flex items-center gap-1"
-        >
-          View Diagnostics <ChevronRight className="h-3 w-3" />
-        </Link>
-      )
+      render: (_, row) => {
+        const reportId = row?.id || (typeof _ === 'object' && _?.id) || 'rep-01';
+        return (
+          <Link
+            to={`/student/mock-drives/reports/${reportId}`}
+            className="text-xs font-medium text-[#009669] hover:text-[#002020] flex items-center gap-1"
+          >
+            View Diagnostics <ChevronRight className="h-3 w-3" />
+          </Link>
+        );
+      }
     }
   ];
 
@@ -361,83 +378,96 @@ export default function MockDrives() {
           <span className="text-xs text-slate-500">{filteredDrives.length} Drives Available</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredDrives.map((drive) => {
-            const isRegistered = registeredDrives[drive.id] || drive.status === 'ACTIVE_NOW';
-            return (
-              <Card key={drive.id} hover className="p-5 border-slate-200 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <Badge variant={drive.status === 'ACTIVE_NOW' ? 'emerald' : 'indigo'} size="sm">
-                        {drive.status === 'ACTIVE_NOW' ? 'LIVE NOW' : drive.companyTier}
+        {filteredDrives.length === 0 ? (
+          <Card className="p-8 text-center border-dashed border-slate-200">
+            <div className="flex flex-col items-center justify-center space-y-2">
+              <Compass className="h-8 w-8 text-slate-400" />
+              <h3 className="text-sm font-semibold text-slate-800">No mock placement drives found for this role</h3>
+              <p className="text-xs text-slate-500 max-w-md">Try clearing the role filter above or launch a standalone practice session from the practice arenas.</p>
+              <Button onClick={() => setSelectedRoleFilter('all')} variant="outline" size="sm" className="mt-2">
+                Show All Drives
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredDrives.map((drive) => {
+              const isRegistered = registeredDrives[drive.id] || drive.status === 'ACTIVE_NOW';
+              return (
+                <Card key={drive.id} hover className="p-5 border-slate-200 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={drive.status === 'ACTIVE_NOW' ? 'emerald' : 'indigo'} size="sm">
+                          {drive.status === 'ACTIVE_NOW' ? 'LIVE NOW' : drive.companyTier}
+                        </Badge>
+                        <span className="text-xs font-medium text-slate-500">{drive.company}</span>
+                      </div>
+                      <Badge variant={drive.difficulty === 'Hard' ? 'amber' : 'neutral'} size="sm">
+                        {drive.difficulty}
                       </Badge>
-                      <span className="text-xs font-medium text-slate-500">{drive.company}</span>
                     </div>
-                    <Badge variant={drive.difficulty === 'Hard' ? 'amber' : 'neutral'} size="sm">
-                      {drive.difficulty}
-                    </Badge>
-                  </div>
 
-                  <h3 className="text-base font-bold text-slate-900 mb-1">{drive.title}</h3>
-                  <p className="text-xs text-slate-600 line-clamp-2 mb-3">{drive.description}</p>
+                    <h3 className="text-base font-bold text-slate-900 mb-1">{drive.title}</h3>
+                    <p className="text-xs text-slate-600 line-clamp-2 mb-3">{drive.description}</p>
 
-                  <div className="space-y-1.5 text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Evaluation Format:</span>
-                      <span className="font-medium text-slate-800">{drive.format}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Cutoff Score:</span>
-                      <span className="font-semibold text-[#004D36]">{drive.cutoffScore}% Pass Mark</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Target Roles:</span>
-                      <span className="font-medium text-slate-700 truncate max-w-[200px]">
-                        {drive.targetRoles?.join(', ')}
-                      </span>
+                    <div className="space-y-1.5 text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Evaluation Format:</span>
+                        <span className="font-medium text-slate-800">{drive.format}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Cutoff Score:</span>
+                        <span className="font-semibold text-[#004D36]">{drive.cutoffScore}% Pass Mark</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Target Roles:</span>
+                        <span className="font-medium text-slate-700 truncate max-w-[200px]">
+                          {drive.targetRoles?.join(', ')}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-3 text-xs text-slate-500">
-                    <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {drive.durationMinutes}m</span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" /> {drive.totalRegistered} enrolled</span>
-                  </div>
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <div className="flex items-center gap-3 text-xs text-slate-500">
+                      <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {drive.durationMinutes}m</span>
+                      <span>•</span>
+                      <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" /> {drive.totalRegistered} enrolled</span>
+                    </div>
 
-                  <div className="flex items-center gap-2">
-                    <Button
-                      onClick={() => setSelectedDriveModal(drive)}
-                      variant="outline"
-                      size="sm"
-                    >
-                      View Details
-                    </Button>
-                    {isRegistered ? (
+                    <div className="flex items-center gap-2">
                       <Button
-                        onClick={() => navigate('/student/mock-drives/aptitude')}
-                        variant="primary"
+                        onClick={() => setSelectedDriveModal(drive)}
+                        variant="outline"
                         size="sm"
                       >
-                        Enter Drive
+                        View Details
                       </Button>
-                    ) : (
-                      <Button
-                        onClick={() => handleRegister(drive.id)}
-                        variant="primary"
-                        size="sm"
-                      >
-                        Register
-                      </Button>
-                    )}
+                      {isRegistered ? (
+                        <Button
+                          onClick={() => navigate('/student/mock-drives/aptitude')}
+                          variant="primary"
+                          size="sm"
+                        >
+                          Enter Drive
+                        </Button>
+                      ) : (
+                        <Button
+                          onClick={() => handleRegister(drive.id)}
+                          variant="primary"
+                          size="sm"
+                        >
+                          Register
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Past Performance & Attempt History */}

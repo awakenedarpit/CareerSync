@@ -28,10 +28,13 @@ import Modal from '../../components/ui/Modal';
 import { collaborationService } from '../../services/collaborationService';
 import { moderationService, MODERATION_REASONS } from '../../services/moderationService';
 import { realtimeClient } from '../../services/realtimeClient';
+import { authService, DEMO_CREDENTIALS } from '../../services/authService';
 
 export default function CollaborationRoom() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const currentUser = authService.getCurrentUser();
+  const studentName = currentUser?.fullName || currentUser?.name || DEMO_CREDENTIALS.student.fullName;
 
   // Room State
   const [room, setRoom] = useState(null);
@@ -82,8 +85,8 @@ export default function CollaborationRoom() {
 
     // Connect to WebSocket realtime room
     realtimeClient.joinRoom(roomId, 'COLLABORATION', {
-      id: 'user-curr',
-      name: 'Priya Sharma (You)',
+      id: currentUser?.id || 'user-curr',
+      name: `${studentName} (You)`,
       role: 'Participant',
     });
 
@@ -144,7 +147,7 @@ export default function CollaborationRoom() {
 
     const payload = {
       id: 'msg-' + Date.now(),
-      senderName: 'Priya Sharma (You)',
+      senderName: `${studentName} (You)`,
       text: chatInput,
       codeSnippet: codeSnippetInput || null,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -396,7 +399,7 @@ export default function CollaborationRoom() {
                   </div>
                 ) : (
                   messages.map((m) => {
-                    const isMe = m.senderName?.includes('You') || m.senderName === 'Priya Sharma (You)';
+                    const isMe = m.senderName?.includes('You') || m.senderName === `${studentName} (You)` || m.senderName === studentName;
                     return (
                       <div
                         key={m.id}

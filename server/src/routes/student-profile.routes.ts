@@ -122,7 +122,10 @@ const ProfileVisibilitySchema = z
     recruitersOnShare: z.boolean().optional(),
     professionalLinksVisible: z.boolean().optional(),
     contactDetailsHidden: z.boolean().optional(),
-    portfolioOnShare: z.boolean().optional()
+    portfolioOnShare: z.boolean().optional(),
+    recruiterSharing: z.boolean().optional(),
+    repoExtraction: z.boolean().optional(),
+    anonymizedReporting: z.boolean().optional()
   })
   .optional();
 

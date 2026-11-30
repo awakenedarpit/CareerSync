@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Users,
   Search,
@@ -8,7 +8,8 @@ import {
   Award,
   ChevronRight,
   ShieldAlert,
-  FileCode
+  FileCode,
+  Loader2
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
@@ -18,27 +19,67 @@ import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Modal from '../../components/ui/Modal';
 import Avatar from '../../components/ui/Avatar';
+import authService from '../../services/authService';
+import { tpoService } from '../../services/tpoService';
 
 export default function StudentDirectory() {
+  const currentUser = authService.getCurrentUser();
+  const isDemoTPO = ['tpo@apex.edu', 'admin@apex.edu', 'college_admin@apex.edu'].includes(currentUser?.email);
+
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedStudent, setSelectedStudent] = useState(null);
 
-  const students = [
-    { id: '1', name: 'Priya Sharma', roll: 'CS2021-084', branch: 'Computer Science', cgpa: 8.42, verifiedCount: 8, status: 'Selected', company: 'TCS Digital', topSkill: 'React / Node.js' },
-    { id: '2', name: 'Aarav Patel', roll: 'CS2021-012', branch: 'Computer Science', cgpa: 9.10, verifiedCount: 11, status: 'Shortlisted', company: 'Google', topSkill: 'C++ / Algorithms' },
-    { id: '3', name: 'Rohan Deshmukh', roll: 'IT2021-045', branch: 'Information Tech', cgpa: 7.85, verifiedCount: 6, status: 'In Process', company: 'Razorpay', topSkill: 'Python / Django' },
-    { id: '4', name: 'Ananya Iyer', roll: 'CS2021-028', branch: 'Computer Science', cgpa: 8.90, verifiedCount: 9, status: 'Selected', company: 'Microsoft', topSkill: 'Cloud / Azure' },
-    { id: '5', name: 'Kunal Verma', roll: 'ECE2021-067', branch: 'Electronics', cgpa: 7.40, verifiedCount: 4, status: 'Unplaced', company: 'None', topSkill: 'Embedded C / IoT' },
-    { id: '6', name: 'Sneha Gupta', roll: 'IT2021-091', branch: 'Information Tech', cgpa: 8.15, verifiedCount: 7, status: 'Shortlisted', company: 'Amazon', topSkill: 'Java / Spring' },
-    { id: '7', name: 'Vikram Singh', roll: 'ME2021-033', branch: 'Mechanical', cgpa: 7.20, verifiedCount: 3, status: 'Unplaced', company: 'None', topSkill: 'AutoCAD / Python' },
-    { id: '8', name: 'Neha Reddy', roll: 'CS2021-110', branch: 'Computer Science', cgpa: 8.65, verifiedCount: 8, status: 'Selected', company: 'Goldman Sachs', topSkill: 'FinTech / React' },
-    { id: '9', name: 'Aditya Nair', roll: 'ECE2021-019', branch: 'Electronics', cgpa: 7.75, verifiedCount: 5, status: 'In Process', company: 'Infosys', topSkill: 'VLSI / Verilog' },
-    { id: '10', name: 'Tanvi Joshi', roll: 'IT2021-073', branch: 'Information Tech', cgpa: 8.30, verifiedCount: 6, status: 'Selected', company: 'Wipro Turbo', topSkill: 'Full Stack' },
-    { id: '11', name: 'Rahul Roy', roll: 'CS2021-144', branch: 'Computer Science', cgpa: 6.95, verifiedCount: 3, status: 'Unplaced', company: 'None', topSkill: 'JavaScript' },
-    { id: '12', name: 'Meera Nambiar', roll: 'CS2021-052', branch: 'Computer Science', cgpa: 8.80, verifiedCount: 10, status: 'Shortlisted', company: 'Google', topSkill: 'Rust / Systems' }
-  ];
+  useEffect(() => {
+    async function loadDirectory() {
+      try {
+        setLoading(true);
+        const res = await tpoService.getPendingQueue().catch(() => null);
+        const queueItems = res?.items || [];
+
+        if (!isDemoTPO) {
+          // For real new users/tenants: only show real students
+          const realStudents = queueItems.map((item, idx) => ({
+            id: item.studentId || `std-${idx}`,
+            name: item.studentName || 'Student Candidate',
+            roll: item.rollNumber || `CS-${idx + 101}`,
+            branch: item.department || 'Computer Science',
+            cgpa: parseFloat(item.cgpa || 8.0),
+            verifiedCount: item.verifiedSkillsCount || 1,
+            status: item.status || 'Active',
+            company: 'Pending Placement',
+            topSkill: item.skillName || 'Engineering Core'
+          }));
+          setStudents(realStudents);
+        } else {
+          // Demo institution cohort
+          setStudents([
+            { id: '1', name: 'Priya Sharma', roll: 'CS2021-084', branch: 'Computer Science', cgpa: 8.42, verifiedCount: 8, status: 'Selected', company: 'TCS Digital', topSkill: 'React / Node.js' },
+            { id: '2', name: 'Aarav Patel', roll: 'CS2021-012', branch: 'Computer Science', cgpa: 9.10, verifiedCount: 11, status: 'Shortlisted', company: 'Google', topSkill: 'C++ / Algorithms' },
+            { id: '3', name: 'Rohan Deshmukh', roll: 'IT2021-045', branch: 'Information Tech', cgpa: 7.85, verifiedCount: 6, status: 'In Process', company: 'Razorpay', topSkill: 'Python / Django' },
+            { id: '4', name: 'Ananya Iyer', roll: 'CS2021-028', branch: 'Computer Science', cgpa: 8.90, verifiedCount: 9, status: 'Selected', company: 'Microsoft', topSkill: 'Cloud / Azure' },
+            { id: '5', name: 'Kunal Verma', roll: 'ECE2021-067', branch: 'Electronics', cgpa: 7.40, verifiedCount: 4, status: 'Unplaced', company: 'None', topSkill: 'Embedded C / IoT' },
+            { id: '6', name: 'Sneha Gupta', roll: 'IT2021-091', branch: 'Information Tech', cgpa: 8.15, verifiedCount: 7, status: 'Shortlisted', company: 'Amazon', topSkill: 'Java / Spring' },
+            { id: '7', name: 'Vikram Singh', roll: 'ME2021-033', branch: 'Mechanical', cgpa: 7.20, verifiedCount: 3, status: 'Unplaced', company: 'None', topSkill: 'AutoCAD / Python' },
+            { id: '8', name: 'Neha Reddy', roll: 'CS2021-110', branch: 'Computer Science', cgpa: 8.65, verifiedCount: 8, status: 'Selected', company: 'Goldman Sachs', topSkill: 'FinTech / React' },
+            { id: '9', name: 'Aditya Nair', roll: 'ECE2021-019', branch: 'Electronics', cgpa: 7.75, verifiedCount: 5, status: 'In Process', company: 'Infosys', topSkill: 'VLSI / Verilog' },
+            { id: '10', name: 'Tanvi Joshi', roll: 'IT2021-073', branch: 'Information Tech', cgpa: 8.30, verifiedCount: 6, status: 'Selected', company: 'Wipro Turbo', topSkill: 'Full Stack' },
+            { id: '11', name: 'Rahul Roy', roll: 'CS2021-144', branch: 'Computer Science', cgpa: 6.95, verifiedCount: 3, status: 'Unplaced', company: 'None', topSkill: 'JavaScript' },
+            { id: '12', name: 'Meera Nambiar', roll: 'CS2021-052', branch: 'Computer Science', cgpa: 8.80, verifiedCount: 10, status: 'Shortlisted', company: 'Google', topSkill: 'Rust / Systems' }
+          ]);
+        }
+      } catch (err) {
+        console.error('Failed to load student directory:', err);
+        setStudents([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadDirectory();
+  }, [isDemoTPO]);
 
   const filteredStudents = students.filter(s => {
     const matchesSearch = s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -76,21 +117,15 @@ export default function StudentDirectory() {
     },
     {
       key: 'status',
-      label: 'Placement Status',
-      render: (val, row) => {
-        let variant = 'slate';
-        if (val === 'Selected') variant = 'emerald';
-        else if (val === 'Shortlisted') variant = 'indigo';
-        else if (val === 'In Process') variant = 'amber';
-        return (
-          <div>
-            <Badge variant={variant} size="sm">{val}</Badge>
-            {row.company !== 'None' && (
-              <div className="text-[10px] text-slate-500 mt-0.5">{row.company}</div>
-            )}
-          </div>
-        );
-      }
+      label: 'Status',
+      render: (val, row) => (
+        <div>
+          <Badge variant={val === 'Selected' ? 'emerald' : val === 'Shortlisted' ? 'indigo' : val === 'In Process' ? 'amber' : 'slate'} size="sm">
+            {val}
+          </Badge>
+          {row.company !== 'None' && <div className="text-[10px] text-slate-500 mt-0.5">{row.company}</div>}
+        </div>
+      )
     },
     {
       key: 'actions',
@@ -102,6 +137,15 @@ export default function StudentDirectory() {
       )
     }
   ];
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px]">
+        <Loader2 className="animate-spin h-8 w-8 text-[#009669] mb-3" />
+        <p className="text-sm text-slate-500">Loading Student Cohort Records...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -161,6 +205,7 @@ export default function StudentDirectory() {
         columns={columns}
         data={filteredStudents}
         pageSize={6}
+        emptyMessage="No students found enrolled under your institutional tenant."
       />
 
       {/* Evidence Inspection Modal */}

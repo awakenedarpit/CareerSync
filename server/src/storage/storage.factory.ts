@@ -1,11 +1,11 @@
 /**
  * CarrerSync Storage Factory
- * Phase 08 — Provider-Independent Storage Architecture
+ * Phase 08 / AWS S3 Integration — Provider-Independent Storage Architecture
  */
 
 import { IStorageService } from './storage.interface';
 import { LocalStorageEngine } from './local.storage';
-import { S3CompatibleStorageEngine } from './s3-compatible.storage';
+import { S3CompatibleStorageEngine, S3StorageConfig } from './s3-compatible.storage';
 import { StorageProviderType } from './storage.types';
 
 export class StorageFactory {
@@ -15,19 +15,25 @@ export class StorageFactory {
    * Returns the configured storage service instance.
    * Defaults to LocalStorageEngine if STORAGE_PROVIDER is not set.
    */
-  public static getInstance(forceProvider?: StorageProviderType): IStorageService {
-    if (this.instance && !forceProvider) {
+  public static getInstance(
+    forceProvider?: StorageProviderType | string,
+    customConfig?: S3StorageConfig
+  ): IStorageService {
+    if (this.instance && !forceProvider && !customConfig) {
       return this.instance;
     }
 
-    const provider: StorageProviderType =
+    const rawProvider = (
       forceProvider ||
-      (process.env.STORAGE_DRIVER as StorageProviderType) ||
-      (process.env.STORAGE_PROVIDER as StorageProviderType) ||
-      'local';
+      process.env.STORAGE_PROVIDER ||
+      process.env.STORAGE_DRIVER ||
+      'local'
+    ).toLowerCase();
 
-    if (provider === 's3') {
-      this.instance = new S3CompatibleStorageEngine();
+    const isS3 = rawProvider === 's3' || rawProvider === 'aws' || rawProvider === 'aws-s3';
+
+    if (isS3) {
+      this.instance = new S3CompatibleStorageEngine(customConfig);
     } else {
       this.instance = new LocalStorageEngine();
     }
@@ -38,8 +44,11 @@ export class StorageFactory {
   /**
    * Alias for getInstance to retrieve active storage service.
    */
-  public static getStorage(forceProvider?: StorageProviderType): IStorageService {
-    return this.getInstance(forceProvider);
+  public static getStorage(
+    forceProvider?: StorageProviderType | string,
+    customConfig?: S3StorageConfig
+  ): IStorageService {
+    return this.getInstance(forceProvider, customConfig);
   }
 
   /**
@@ -51,5 +60,7 @@ export class StorageFactory {
   }
 }
 
-export const getStorageService = (forceProvider?: StorageProviderType): IStorageService =>
-  StorageFactory.getInstance(forceProvider);
+export const getStorageService = (
+  forceProvider?: StorageProviderType | string,
+  customConfig?: S3StorageConfig
+): IStorageService => StorageFactory.getInstance(forceProvider, customConfig);

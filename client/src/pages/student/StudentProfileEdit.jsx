@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   User,
   Phone,
@@ -74,7 +74,11 @@ const DEFAULT_LOCATIONS = [
 
 export default function StudentProfileEdit() {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState('personal');
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const validTabs = ['personal', 'contact', 'social', 'academic', 'preferences', 'privacy'];
+  const initialTab = validTabs.includes(tabParam) ? tabParam : 'personal';
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [savingSection, setSavingSection] = useState(null); // 'personal' | 'contact' | 'social' | 'preferences' | 'all' | null
   const [alertMessage, setAlertMessage] = useState(null); // { type: 'success' | 'error' | 'info', text: string }
@@ -340,6 +344,14 @@ export default function StudentProfileEdit() {
           state: personalInfo.state,
           country: personalInfo.country,
         });
+
+        // Synchronize updated student name across Sidebar and Topbar
+        const storedUser = authService.getCurrentUser() || {};
+        if (personalInfo.name && storedUser.fullName !== personalInfo.name) {
+          const updated = { ...storedUser, fullName: personalInfo.name };
+          localStorage.setItem('user', JSON.stringify(updated));
+          window.dispatchEvent(new Event('storage'));
+        }
       }
 
       if (sectionKey === 'contact' || sectionKey === 'all') {

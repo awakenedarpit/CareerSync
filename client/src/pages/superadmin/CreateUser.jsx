@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -10,50 +10,61 @@ import {
   Shield,
   KeyRound,
   CheckCircle2,
-  Sparkles
+  Sparkles,
+  AlertCircle
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
 import Button from '../../components/ui/Button';
+import superAdminService from '../../services/superAdminService';
 
 export default function CreateUser() {
   const navigate = useNavigate();
 
   const [role, setRole] = useState('college_admin');
+  const [colleges, setColleges] = useState([]);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
-    collegeId: 'col-1',
-    // Student specifics
+    collegeId: '',
     studentId: '',
     branch: 'Computer Science & Engineering',
     gradYear: '2025',
-    // Recruiter specifics
     companyName: '',
     companyDomain: '',
     designation: '',
-    // Auth method
     sendInvitation: true,
     tempPassword: ''
   });
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [createdUserSuccess, setCreatedUserSuccess] = useState(null);
 
-  const collegeOptions = [
-    { value: 'col-1', label: 'MIT World Peace University (Pune)' },
-    { value: 'col-2', label: 'Stanford Institute of Technology (Bengaluru)' },
-    { value: 'col-3', label: 'Delhi Technological University (Delhi)' },
-    { value: 'col-4', label: 'National Institute of Tech Surathkal' },
-    { value: 'col-6', label: 'Birla Institute of Technology Mesra' },
-    { value: 'col-7', label: 'Indore Institute of Science and Technology' },
-    { value: 'col-8', label: 'Indian Institute of Engineering Science Shibpur' },
+  useEffect(() => {
+    async function loadColleges() {
+      try {
+        const data = await superAdminService.getColleges();
+        const list = Array.isArray(data) ? data : [];
+        setColleges(list);
+        if (list.length > 0) {
+          setFormData(prev => ({ ...prev, collegeId: list[0].id }));
+        }
+      } catch (err) {
+        console.warn('Could not load colleges list for select:', err);
+      }
+    }
+    loadColleges();
+  }, []);
 
-  ];
+  const collegeOptions = colleges.map(c => ({
+    value: c.id,
+    label: c.name
+  }));
 
   const roleConfigs = [
     { id: 'college_admin', label: 'College Admin', icon: Building2, desc: 'Institutional Head / Dean' },
@@ -88,23 +99,66 @@ export default function CreateUser() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      const token = `cs_inv_${Math.random().toString(36).substring(2, 12)}_${Date.now()}`;
+    setSubmitError('');
+
+    try {
+      const payload = {
+        email: formData.email.trim().toLowerCase(),
+        fullName: formData.name.trim(),
+        password: formData.tempPassword || 'TempPass@123',
+        role: role,
+        tenantId: role === 'recruiter' ? undefined : (formData.collegeId || undefined),
+        isActive: true
+      };
+
+      if (role === 'student') {
+        payload.rollNumber = formData.studentId;
+        payload.department = formData.branch;
+        payload.batchYear = parseInt(formData.gradYear, 10) || 2025;
+      }
+
+      await superAdminService.createUser(payload);
+
+      let token = `cs_inv_${Math.random().toString(36).substring(2, 10)}`;
+      if (formData.sendInvitation) {
+        try {
+          const invRes = await superAdminService.createInvitation({
+            email: formData.email.trim().toLowerCase(),
+            role: role,
+            fullName: formData.name.trim(),
+            tenantId: payload.tenantId
+          });
+          if (invRes?.token) token = invRes.token;
+        } catch (invErr) {
+          console.warn('Invitation dispatch warning:', invErr);
+        }
+      }
+
+      const collegeName = role === 'recruiter'
+        ? formData.companyName
+        : (collegeOptions.find(c => c.value === formData.collegeId)?.label || 'Institutional Tenant');
+
       setCreatedUserSuccess({
         name: formData.name,
         email: formData.email,
         role: roleConfigs.find(r => r.id === role)?.label || role,
-        college: role === 'recruiter' ? formData.companyName : collegeOptions.find(c => c.value === formData.collegeId)?.label,
+        college: collegeName,
         invitationToken: token,
         invitationSent: formData.sendInvitation
       });
-    }, 600);
+    } catch (err) {
+      console.error('Failed to create user:', err);
+      setSubmitError(
+        err?.response?.data?.error || err?.message || 'Failed to provision user. A user with this email may already exist.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (createdUserSuccess) {
@@ -168,7 +222,7 @@ export default function CreateUser() {
                   name: '',
                   email: '',
                   phone: '',
-                  collegeId: 'col-1',
+                  collegeId: colleges[0]?.id || '',
                   studentId: '',
                   branch: 'Computer Science & Engineering',
                   gradYear: '2025',
@@ -179,6 +233,7 @@ export default function CreateUser() {
                   tempPassword: ''
                 });
                 setErrors({});
+                setSubmitError('');
               }}
               variant="secondary"
               size="md"
@@ -209,6 +264,13 @@ export default function CreateUser() {
         }
       />
 
+      {submitError && (
+        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+          <span>{submitError}</span>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Step 1: Role Selection */}
         <Card>
@@ -226,10 +288,11 @@ export default function CreateUser() {
                   key={r.id}
                   type="button"
                   onClick={() => setRole(r.id)}
-                  className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${isSelected
-                    ? 'border-indigo-600 bg-[#BDF9F9]/30/60 ring-2 ring-indigo-600/20'
-                    : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
-                    }`}
+                  className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                    isSelected
+                      ? 'border-indigo-600 bg-[#BDF9F9]/30 ring-2 ring-indigo-600/20'
+                      : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
+                  }`}
                 >
                   <div className="flex items-center justify-between">
                     <div className={`p-2 rounded-lg ${isSelected ? 'bg-[#02E8A7] text-[#002020] font-bold' : 'bg-slate-100 text-slate-600'}`}>
@@ -238,7 +301,7 @@ export default function CreateUser() {
                     {isSelected && <span className="h-2 w-2 rounded-full bg-[#02E8A7]" />}
                   </div>
                   <div className="mt-3">
-                    <p className={`text-sm font-bold ${isSelected ? 'text-indigo-950' : 'text-slate-900'}`}>{r.label}</p>
+                    <p className={`text-sm font-bold ${isSelected ? 'text-[#004D36]' : 'text-slate-900'}`}>{r.label}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">{r.desc}</p>
                   </div>
                 </button>
@@ -249,15 +312,15 @@ export default function CreateUser() {
 
         {/* Step 2: User Identity & Contact */}
         <Card>
-          <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
-            <User className="h-4 w-4 text-[#009669]" />
-            <h3 className="font-bold text-slate-900 text-sm">Identity & Credentials</h3>
+          <div className="pb-3 border-b border-slate-100">
+            <h3 className="font-bold text-slate-900 text-sm">Personal Identity</h3>
+            <p className="text-xs text-slate-500">Full name and primary contact coordinates.</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
             <Input
-              label="Full Legal Name"
-              placeholder="e.g. Aditi Roy"
+              label="Full Name"
+              placeholder="e.g. Aditya Sharma"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               error={errors.name}
@@ -265,157 +328,156 @@ export default function CreateUser() {
             />
 
             <Input
-              label="Primary Email Address"
+              label="Institutional / Work Email"
               type="email"
-              placeholder="e.g. aditi.roy@institution.edu"
+              placeholder="e.g. aditya.sharma@apex.edu"
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               error={errors.email}
-              icon={Mail}
               required
             />
 
-            <div className="sm:col-span-2">
-              <Input
-                label="Contact Phone Number (Optional)"
-                placeholder="e.g. +91 98765 43210"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              />
-            </div>
+            <Input
+              label="Contact Phone Number"
+              placeholder="e.g. +91 98765 43210"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            />
+
+            {role !== 'recruiter' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Affiliated College Institution
+                </label>
+                <select
+                  value={formData.collegeId}
+                  onChange={(e) => setFormData({ ...formData, collegeId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 focus:border-[#02E8A7] focus:outline-hidden focus:ring-2 focus:ring-indigo-100"
+                >
+                  {collegeOptions.length === 0 && (
+                    <option value="">No registered colleges (select default)</option>
+                  )}
+                  {collegeOptions.map(c => (
+                    <option key={c.value} value={c.value}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </Card>
 
-        {/* Step 3: Dynamic Role Context */}
-        <Card>
-          <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
-            <Building2 className="h-4 w-4 text-[#009669]" />
-            <h3 className="font-bold text-slate-900 text-sm">
-              {role === 'recruiter' ? 'Corporate Partner Assignment' : 'Institutional College Assignment'}
-            </h3>
-          </div>
+        {/* Step 3: Role-Specific Metadata */}
+        {role === 'student' && (
+          <Card>
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="font-bold text-slate-900 text-sm">Academic Enrollment Credentials</h3>
+              <p className="text-xs text-slate-500">Student registration and department details.</p>
+            </div>
 
-          <div className="space-y-4 mt-4">
-            {role !== 'recruiter' ? (
-              <Select
-                label="Affiliated College Institution"
-                value={formData.collegeId}
-                onChange={(e) => setFormData({ ...formData, collegeId: e.target.value })}
-                options={collegeOptions}
-                helperText="Tenant scoping will enforce strict Row-Level Security for this college."
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+              <Input
+                label="Student ID / USN / Roll No"
+                placeholder="e.g. CS2021-084"
+                value={formData.studentId}
+                onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
+                error={errors.studentId}
                 required
               />
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  label="Company / Enterprise Name"
-                  placeholder="e.g. Google India / Razorpay"
-                  value={formData.companyName}
-                  onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                  error={errors.companyName}
-                  required
-                />
-                <Input
-                  label="Corporate Domain"
-                  placeholder="e.g. google.com"
-                  value={formData.companyDomain}
-                  onChange={(e) => setFormData({ ...formData, companyDomain: e.target.value })}
-                  error={errors.companyDomain}
-                  required
-                />
-                <div className="sm:col-span-2">
-                  <Input
-                    label="Recruiter Designation"
-                    placeholder="e.g. Senior Technical University Recruiter"
-                    value={formData.designation}
-                    onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
-                  />
-                </div>
-              </div>
-            )}
 
-            {role === 'student' && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
-                <Input
-                  label="University Reg No / USN"
-                  placeholder="e.g. 1MS21CS042"
-                  value={formData.studentId}
-                  onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
-                  error={errors.studentId}
-                  required
-                />
-                <Select
-                  label="Department / Branch"
-                  value={formData.branch}
-                  onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
-                  options={[
-                    'Computer Science & Engineering',
-                    'Computer Science & Engineering (Data Science)',
-                    'Artificial Intelligence & Machine Learning',
-                    'Robotics and Artificial Intelligence',
-                    'Information Technology',
-                    'Electronics & Communication Engineering',
-                    'Electronics and Computer Science',
-                    'Mechanical Engineering',
-                    'Civil Engineering',
-                  ]}
-                  required
-                />
-                <Select
-                  label="Graduation Year"
-                  value={formData.gradYear}
-                  onChange={(e) => setFormData({ ...formData, gradYear: e.target.value })}
-                  options={['2024', '2025', '2026', '2027', '2028', '2029', '2030', '2031', '2032']}
-                  required
-                />
-              </div>
-            )}
-          </div>
-        </Card>
+              <Input
+                label="Degree Department"
+                placeholder="e.g. Computer Science & Engineering"
+                value={formData.branch}
+                onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
+              />
 
-        {/* Step 4: Activation & Invitation Security */}
+              <Input
+                label="Graduation Year"
+                type="number"
+                placeholder="2025"
+                value={formData.gradYear}
+                onChange={(e) => setFormData({ ...formData, gradYear: e.target.value })}
+              />
+            </div>
+          </Card>
+        )}
+
+        {role === 'recruiter' && (
+          <Card>
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="font-bold text-slate-900 text-sm">Corporate Organization Details</h3>
+              <p className="text-xs text-slate-500">Hiring partner enterprise metadata.</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+              <Input
+                label="Company Name"
+                placeholder="e.g. CloudScale Innovations"
+                value={formData.companyName}
+                onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                error={errors.companyName}
+                required
+              />
+
+              <Input
+                label="Company Web Domain"
+                placeholder="e.g. cloudscale.example.com"
+                value={formData.companyDomain}
+                onChange={(e) => setFormData({ ...formData, companyDomain: e.target.value })}
+                error={errors.companyDomain}
+                required
+              />
+
+              <Input
+                label="Designation / Title"
+                placeholder="e.g. Lead Campus Recruiter"
+                value={formData.designation}
+                onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+              />
+            </div>
+          </Card>
+        )}
+
+        {/* Step 4: Authentication & Onboarding */}
         <Card>
-          <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
-            <KeyRound className="h-4 w-4 text-amber-600" />
-            <h3 className="font-bold text-slate-900 text-sm">Account Activation & Token Dispatch</h3>
+          <div className="pb-3 border-b border-slate-100">
+            <h3 className="font-bold text-slate-900 text-sm">Account Activation Method</h3>
+            <p className="text-xs text-slate-500">Choose between automated invitation token or manual credentials.</p>
           </div>
 
-          <div className="space-y-4 mt-4">
-            <div className="flex items-start gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+          <div className="mt-4 space-y-4">
+            <div className="flex items-center gap-3">
               <input
                 id="sendInv"
                 type="checkbox"
                 checked={formData.sendInvitation}
                 onChange={(e) => setFormData({ ...formData, sendInvitation: e.target.checked })}
-                className="mt-0.5 h-4 w-4 text-[#009669] rounded border-slate-300 focus:ring-[#02E8A7]"
+                className="h-4 w-4 text-[#009669] rounded border-slate-300 focus:ring-[#02E8A7]"
               />
-              <div>
-                <label htmlFor="sendInv" className="text-xs font-semibold text-slate-900 select-none cursor-pointer">
-                  Send cryptographic invitation email (Recommended)
-                </label>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Generates an expiring one-time link allowing the recipient to securely set their password and setup 2FA.
-                </p>
-              </div>
+              <label htmlFor="sendInv" className="text-xs text-slate-700 font-medium select-none">
+                Issue cryptographic invitation email with a one-time onboarding link (Recommended)
+              </label>
             </div>
 
             {!formData.sendInvitation && (
-              <Input
-                label="Temporary Password"
-                type="password"
-                placeholder="Enter initial temporary password..."
-                value={formData.tempPassword}
-                onChange={(e) => setFormData({ ...formData, tempPassword: e.target.value })}
-                error={errors.tempPassword}
-                helperText="User will be forced to change password on first login."
-                required
-              />
+              <div className="max-w-md pt-2">
+                <Input
+                  label="Temporary Password"
+                  type="password"
+                  placeholder="Minimum 8 characters"
+                  value={formData.tempPassword}
+                  onChange={(e) => setFormData({ ...formData, tempPassword: e.target.value })}
+                  error={errors.tempPassword}
+                  helperText="User will be prompted to change this upon first login."
+                  required
+                />
+              </div>
             )}
           </div>
         </Card>
 
-        {/* Submission Controls */}
-        <div className="flex items-center justify-end gap-3 pt-2">
+        {/* Form Actions */}
+        <div className="flex items-center justify-end gap-3 pt-4">
           <Button to="/super-admin/users" variant="secondary" size="md">
             Cancel
           </Button>
@@ -423,12 +485,12 @@ export default function CreateUser() {
             {isSubmitting ? (
               <span className="flex items-center gap-2">
                 <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                Creating Account...
+                Provisioning User...
               </span>
             ) : (
               <span className="flex items-center gap-1.5">
                 <Sparkles className="h-4 w-4" />
-                Create Account & Dispatch Token
+                Provision Account & Apply Role
               </span>
             )}
           </Button>

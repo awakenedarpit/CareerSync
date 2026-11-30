@@ -1044,6 +1044,29 @@ export class RecruiterService {
   }
 
   async listShortlists(tenantId: string, driveId?: string, status?: string): Promise<CandidateShortlist[]> {
+    try {
+      const db = getDb();
+      const conditions: any[] = [eq(candidateShortlists.tenantId, tenantId)];
+      if (driveId) {
+        conditions.push(eq(candidateShortlists.driveId, driveId));
+      }
+      if (status) {
+        conditions.push(eq(candidateShortlists.status, status as any));
+      }
+
+      const rows = await db
+        .select()
+        .from(candidateShortlists)
+        .where(and(...conditions))
+        .orderBy(desc(candidateShortlists.createdAt));
+
+      if (rows && rows.length > 0) {
+        return rows as any;
+      }
+    } catch {
+      // Offline fallback
+    }
+
     let items = Array.from(this.inMemoryShortlists.values()).filter((s) => s.tenantId === tenantId);
     if (driveId) {
       items = items.filter((s) => s.driveId === driveId);

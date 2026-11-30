@@ -31,10 +31,13 @@ import Modal from '../../components/ui/Modal';
 import { peerInterviewService } from '../../services/peerInterviewService';
 import { moderationService, MODERATION_REASONS } from '../../services/moderationService';
 import { realtimeClient } from '../../services/realtimeClient';
+import { authService, DEMO_CREDENTIALS } from '../../services/authService';
 
 export default function PeerInterviewRoom() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const currentUser = authService.getCurrentUser();
+  const studentName = currentUser?.fullName || currentUser?.name || DEMO_CREDENTIALS.student.fullName;
 
   // Room State
   const [room, setRoom] = useState(null);
@@ -91,8 +94,8 @@ export default function PeerInterviewRoom() {
 
     // Connect to realtime WebSocket
     realtimeClient.joinRoom(roomId, 'PEER_INTERVIEW', {
-      id: 'current-user',
-      name: 'Priya Sharma (You)',
+      id: currentUser?.id || 'current-user',
+      name: `${studentName} (You)`,
       role: myRole,
     });
 
@@ -513,10 +516,10 @@ export default function PeerInterviewRoom() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="h-6 w-6 rounded-full bg-[#02E8A7] flex items-center justify-center text-xs font-bold text-white">
-                  PS
+                  {studentName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-white">Priya Sharma (You)</div>
+                  <div className="text-xs font-bold text-white">{studentName} (You)</div>
                   <div className="text-[10px] text-indigo-400 font-semibold">{myRole}</div>
                 </div>
               </div>

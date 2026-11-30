@@ -90,6 +90,9 @@ export interface ProfileVisibilitySettings {
   professionalLinksVisible: boolean;
   contactDetailsHidden: boolean;
   portfolioOnShare: boolean;
+  recruiterSharing?: boolean;
+  repoExtraction?: boolean;
+  anonymizedReporting?: boolean;
 }
 
 export interface PreferencesUpdate {

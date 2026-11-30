@@ -200,6 +200,20 @@ export default function StudentProfile() {
     }
   };
 
+  const handlePreview = async (doc) => {
+    try {
+      const res = await fileService.getSignedUrl(doc.id, 900, 'inline');
+      const url = res?.signed_url || res?.data?.signed_url;
+      if (url) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        await fileService.downloadFile(doc.id, doc.original_filename);
+      }
+    } catch (err) {
+      toast.error('Preview error: ' + err.message);
+    }
+  };
+
   const handleDelete = async (docId) => {
     if (!window.confirm('Are you sure you want to delete this document?')) return;
     try {
@@ -641,9 +655,14 @@ export default function StudentProfile() {
                 Current data privacy settings active for your candidate account.
               </p>
             </div>
-            <Button to="/student/profile/edit" variant="outline" size="xs">
-              Configure Privacy
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button to="/student/privacy" variant="primary" size="xs">
+                Privacy & Consent Hub
+              </Button>
+              <Button to="/student/profile/edit?tab=privacy" variant="outline" size="xs">
+                Configure
+              </Button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 text-xs">
@@ -676,6 +695,75 @@ export default function StudentProfile() {
           </div>
         </Card>
       )}
+
+      {/* Student Profile — Mock Placement Drive Arena (Phase 12 Integration) */}
+      <Card className="p-5 border-slate-200 bg-gradient-to-r from-white via-indigo-50/15 to-emerald-50/20 shadow-2xs">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-3 border-b border-slate-200">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="p-1.5 rounded-lg bg-[#BDF9F9]/50 text-[#004D36]">
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+              <h4 className="text-sm font-bold text-slate-900">
+                Mock Placement Drive Centre & Diagnostic Arena
+              </h4>
+              <Badge variant="aqua" size="xs">Live Simulation</Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Experience corporate campus placement rounds: cognitive aptitude, algorithmic machine coding, and AI interview simulations.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button to="/student/mock-drives" variant="primary" size="xs">
+              Open Mock Drives Arena
+            </Button>
+            <Button to="/student/mock-drives/reports" variant="outline" size="xs">
+              Diagnostics
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 text-xs">
+          <Link
+            to="/student/mock-drives/aptitude"
+            className="p-3 rounded-xl bg-white border border-slate-200 hover:border-indigo-400 hover:shadow-xs transition-all flex items-center justify-between group"
+          >
+            <div>
+              <span className="text-slate-500 font-medium block">Cognitive & CS Round</span>
+              <span className="font-semibold text-slate-900 group-hover:text-indigo-600">Aptitude Arena</span>
+            </div>
+            <span className="text-xs text-indigo-600 font-bold flex items-center">
+              Practice &rarr;
+            </span>
+          </Link>
+
+          <Link
+            to="/student/mock-drives/technical"
+            className="p-3 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 hover:shadow-xs transition-all flex items-center justify-between group"
+          >
+            <div>
+              <span className="text-slate-500 font-medium block">Algorithmic Sandbox</span>
+              <span className="font-semibold text-slate-900 group-hover:text-emerald-600">Technical Coding</span>
+            </div>
+            <span className="text-xs text-emerald-600 font-bold flex items-center">
+              Code &rarr;
+            </span>
+          </Link>
+
+          <Link
+            to="/student/mock-drives/interview"
+            className="p-3 rounded-xl bg-white border border-slate-200 hover:border-teal-400 hover:shadow-xs transition-all flex items-center justify-between group"
+          >
+            <div>
+              <span className="text-slate-500 font-medium block">Role-Based AI Practice</span>
+              <span className="font-semibold text-slate-900 group-hover:text-teal-600">Interview Simulation</span>
+            </div>
+            <span className="text-xs text-teal-600 font-bold flex items-center">
+              Launch &rarr;
+            </span>
+          </Link>
+        </div>
+      </Card>
 
       {/* Institutional Document & Resume Vault Card (Phase 08) */}
       <Card className="p-6 border-slate-200">
@@ -767,6 +855,13 @@ export default function StudentProfile() {
                         </>
                       )}
                     </Button>
+                    <button
+                      onClick={() => handlePreview(doc)}
+                      className="p-1.5 text-slate-500 hover:text-[#009669] hover:bg-[#BDF9F9]/40 rounded-lg transition-colors"
+                      title="Preview document in browser"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </button>
                     <button
                       onClick={() => handleDownload(doc)}
                       className="p-1.5 text-slate-500 hover:text-[#009669] hover:bg-[#BDF9F9]/40 rounded-lg transition-colors"

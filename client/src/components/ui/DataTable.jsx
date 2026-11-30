@@ -16,6 +16,8 @@ export default function DataTable({
   onPageChange,
   isLoading = false,
 }) {
+  const safeData = Array.isArray(data) ? data : [];
+
   return (
     <div className={`w-full overflow-hidden rounded-xl border border-[#BACBC0]/40 bg-white shadow-xs ${className}`}>
       <div className="overflow-x-auto">
@@ -35,33 +37,69 @@ export default function DataTable({
           <tbody className="divide-y divide-[#BACBC0]/20 text-[#002020]">
             {isLoading ? (
               <tr>
-                <td colSpan={columns.length} className="py-12 text-center text-[#5E7266]">
+                <td colSpan={columns.length || 1} className="py-12 text-center text-[#5E7266]">
                   <div className="inline-flex items-center gap-2">
                     <span className="w-4 h-4 border-2 border-[#02E8A7] border-t-transparent rounded-full animate-spin" />
                     <span>Loading records...</span>
                   </div>
                 </td>
               </tr>
-            ) : data.length === 0 ? (
+            ) : safeData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-12 text-center text-[#5E7266] text-sm">
+                <td colSpan={columns.length || 1} className="py-12 text-center text-[#5E7266] text-sm">
                   {emptyMessage}
                 </td>
               </tr>
             ) : (
-              data.map((row, rowIdx) => (
+              safeData.map((row, rowIdx) => (
                 <tr
-                  key={row[keyField] || rowIdx}
+                  key={row?.[keyField] || rowIdx}
                   className="hover:bg-[#E2FFFE]/40 transition-colors duration-100"
                 >
-                  {columns.map((col, colIdx) => (
-                    <td
-                      key={colIdx}
-                      className={`py-3.5 px-4 ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'}`}
-                    >
-                      {col.render ? col.render(row, rowIdx) : row[col.accessor || col.field]}
-                    </td>
-                  ))}
+                  {columns.map((col, colIdx) => {
+                    const colKey = col.accessor || col.field || col.key;
+                    const value = (colKey && row) ? row[colKey] : undefined;
+
+                    let cell;
+                    if (col.render) {
+                      try {
+                        if (colKey !== undefined) {
+                          cell = col.render(value, row, rowIdx);
+                        } else {
+                          cell = col.render(row, rowIdx);
+                        }
+                      } catch (err) {
+                        console.error('DataTable render error in column:', col.header || col.label || colKey, err);
+                        cell = value ?? '';
+                      }
+                    } else {
+                      cell = value ?? '';
+                    }
+
+                    // React 19 safety guard against rendering non-React plain objects
+                    const isValidChild =
+                      cell === null ||
+                      cell === undefined ||
+                      typeof cell === 'string' ||
+                      typeof cell === 'number' ||
+                      typeof cell === 'boolean' ||
+                      React.isValidElement(cell);
+
+                    const safeCell = isValidChild
+                      ? cell
+                      : typeof cell === 'object'
+                        ? (cell?.label || cell?.name || cell?.title || cell?.id || '')
+                        : String(cell);
+
+                    return (
+                      <td
+                        key={colIdx}
+                        className={`py-3.5 px-4 ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'}`}
+                      >
+                        {safeCell}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))
             )}

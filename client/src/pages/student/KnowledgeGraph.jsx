@@ -17,6 +17,7 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import StatusBadge from '../../components/ui/StatusBadge';
+import { authService, DEMO_CREDENTIALS } from '../../services/authService';
 
 export default function KnowledgeGraph() {
   const containerRef = useRef(null);
@@ -24,9 +25,12 @@ export default function KnowledgeGraph() {
   const [selectedNode, setSelectedNode] = useState(null);
   const [currentLayout, setCurrentLayout] = useState('cose');
 
+  const currentUser = authService.getCurrentUser();
+  const studentName = currentUser?.fullName || currentUser?.name || DEMO_CREDENTIALS.student.fullName;
+
   const graphElements = [
     // Center Student
-    { data: { id: 'student', label: 'Priya Sharma\n(Student)', type: 'student', color: '#4F46E5', details: 'B.Tech CS 2025 • CGPA: 8.42' } },
+    { data: { id: 'student', label: `${studentName}\n(Student)`, type: 'student', color: '#4F46E5', details: 'B.Tech CS 2025 • CGPA: 8.42' } },
 
     // Career Goal & Target Roles
     { data: { id: 'goal_fs', label: 'Target Role:\nFull Stack Dev', type: 'goal', color: '#7C3AED', details: 'Primary Career Track • 78% Match' } },

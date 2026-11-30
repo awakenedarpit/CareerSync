@@ -477,6 +477,119 @@ router.get(
 );
 
 /**
+ * GET /api/v1/files/:id/signed-url
+ * Generates a short-lived secure presigned URL for direct document access.
+ */
+router.get(
+  '/:id/signed-url',
+  requireAuth,
+  tenantMiddleware,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const user = req.user;
+      if (!user) {
+        res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
+        return;
+      }
+
+      const fileId = req.params.id as string;
+      let doc = inMemoryDocuments.get(fileId);
+
+      if (!doc) {
+        try {
+          const db = getDb();
+          const dbRows = await db.select().from(documents).where(eq(documents.id, fileId)).limit(1);
+          if (dbRows.length > 0) {
+            const d = dbRows[0];
+            doc = {
+              id: d.id,
+              tenantId: d.tenantId,
+              ownerUserId: d.ownerUserId,
+              originalFilename: d.originalFilename,
+              storageKey: d.storageKey,
+              mimeType: d.mimeType,
+              fileSize: d.fileSize,
+              checksum: d.checksum,
+              documentType: d.documentType as DocumentType,
+              uploadStatus: d.uploadStatus,
+              isPrivate: d.isPrivate,
+              metadata: d.metadata as Record<string, unknown>,
+              createdAt: d.createdAt,
+              updatedAt: d.updatedAt
+            };
+            inMemoryDocuments.set(d.id, doc);
+          }
+        } catch {
+          // DB offline
+        }
+      }
+
+      if (!doc) {
+        res.status(404).json({
+          error: 'FILE_NOT_FOUND',
+          message: `Document with ID '${fileId}' not found`
+        });
+        return;
+      }
+
+      // Check access control
+      if (!evaluateDocumentReadAccess(user, doc)) {
+        res.status(403).json({
+          error: 'FORBIDDEN_DOCUMENT_ACCESS',
+          message: 'Access to this document is prohibited under platform tenant and role policies'
+        });
+        return;
+      }
+
+      const requestedExpires = parseInt(
+        (req.query.expires_in as string) || (req.query.expiresIn as string) || '900',
+        10
+      );
+      const expiresInSeconds = Math.min(Math.max(isNaN(requestedExpires) ? 900 : requestedExpires, 60), 86400);
+      const disposition = (req.query.disposition as 'inline' | 'attachment') || 'attachment';
+
+      const storageService = getStorageService();
+      const signedUrl = await storageService.generateSignedUrl(doc.storageKey, {
+        expiresInSeconds,
+        downloadFilename: doc.originalFilename,
+        disposition
+      });
+
+      // Audit log signed URL generation
+      try {
+        const db = getDb();
+        await db.insert(auditEvents).values({
+          tenantId: user.tenantId,
+          actorId: user.id,
+          actorEmail: user.email,
+          action: 'FILE_SIGNED_URL_GENERATED',
+          resourceType: 'document',
+          resourceId: doc.id,
+          changesDiff: {
+            filename: doc.originalFilename,
+            expiresInSeconds,
+            disposition
+          }
+        });
+      } catch {
+        // Offline DB fallback
+      }
+
+      res.status(200).json({
+        success: true,
+        document_id: doc.id,
+        filename: doc.originalFilename,
+        signed_url: signedUrl,
+        expires_in_seconds: expiresInSeconds,
+        expires_at: new Date(Date.now() + expiresInSeconds * 1000).toISOString()
+      });
+    } catch (err: unknown) {
+      next(err);
+    }
+  }
+);
+
+/**
  * GET /api/v1/files/:id/download
  * Streams file binary to authorized clients with secure headers.
  */

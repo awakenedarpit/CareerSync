@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Building2,
   PlusCircle,
@@ -13,7 +13,8 @@ import {
   Globe,
   Mail,
   Phone,
-  Power
+  Power,
+  Loader2
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import DataTable from '../../components/ui/DataTable';
@@ -21,115 +22,11 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
+import superAdminService from '../../services/superAdminService';
 
 export default function CollegeManagement() {
-  const [colleges, setColleges] = useState([
-    {
-      id: 'col-7',
-      name: 'Indore Institute of Science and Technology',
-      slug: 'iist',
-      domain: 'iist.indoreinstitute.com/',
-      location: 'Indore , Madhya Pradesh',
-      contactEmail: 'admissions@indoreinstitute.com',
-      contactPhone: '+91 8224071000',
-      admins: 3,
-      students: 4060,
-      status: 'Active',
-      createdAt: '2026-11-15'
-    },
-    {
-      id: 'col-2',
-      name: 'Acropolis Institute of Technology and Research',
-      slug: 'aits',
-      domain: 'aits.edu.in',
-      location: 'Indore , Madhya Pradesh',
-      contactEmail: 'director@sit.edu.in',
-      contactPhone: '+91 80 4123 4567',
-      admins: 2,
-      students: 1890,
-      status: 'Active',
-      createdAt: '2024-02-10'
-    },
-    {
-      id: 'col-3',
-      name: 'Delhi Technological University',
-      slug: 'dtu-delhi',
-      domain: 'dtu.ac.in',
-      location: 'New Delhi, Delhi',
-      contactEmail: 'tnp@dtu.ac.in',
-      contactPhone: '+91 11 2787 1018',
-      admins: 4,
-      students: 3120,
-      status: 'Active',
-      createdAt: '2024-03-01'
-    },
-    {
-      id: 'col-4',
-      name: 'National Institute of Tech Surathkal',
-      slug: 'nitk',
-      domain: 'nitk.edu.in',
-      location: 'Surathkal, Karnataka',
-      contactEmail: 'registrar@nitk.edu.in',
-      contactPhone: '+91 824 247 4000',
-      admins: 3,
-      students: 2780,
-      status: 'Active',
-      createdAt: '2024-03-22'
-    },
-    {
-      id: 'col-5',
-      name: 'Vellore Institute of Innovation',
-      slug: 'vii-tn',
-      domain: 'vii.edu.in',
-      location: 'Vellore, Tamil Nadu',
-      contactEmail: 'admin@vii.edu.in',
-      contactPhone: '+91 416 220 2000',
-      admins: 2,
-      students: 1640,
-      status: 'Suspended',
-      createdAt: '2024-04-05'
-    },
-    {
-      id: 'col-6',
-      name: 'Birla Institute of Technology Mesra',
-      slug: 'bit-mesra',
-      domain: 'bitmesra.ac.in',
-      location: 'Ranchi, Jharkhand',
-      contactEmail: 'tnp@bitmesra.ac.in',
-      contactPhone: '+91 651 227 5444',
-      admins: 3,
-      students: 2150,
-      status: 'Active',
-      createdAt: '2024-05-18'
-    },
-    {
-      id: 'col-7',
-      name: 'Indore Institute of Science and Technology',
-      slug: 'iist',
-      domain: 'iist.indoreinstitute.com/',
-      location: 'Indore , Madhya Pradesh',
-      contactEmail: 'admissions@indoreinstitute.com',
-      contactPhone: '+91 8224071000',
-      admins: 3,
-      students: 2150,
-      status: 'Active',
-      createdAt: '2024-05-18'
-    },
-    {
-      id: 'col-8',
-      name: 'Indian Institute of Engineering Science',
-      slug: 'iiest-shibpur',
-      domain: 'iiests.ac.in',
-      location: 'Howrah, West Bengal',
-      contactEmail: 'contact@iiests.ac.in',
-      contactPhone: '+91 33 2668 4561',
-      admins: 2,
-      students: 1420,
-      status: 'Active',
-      createdAt: '2024-06-11'
-    }
-  ]);
-
+  const [colleges, setColleges] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
@@ -145,51 +42,94 @@ export default function CollegeManagement() {
     setTimeout(() => setNotification(null), 3500);
   };
 
-  const handleToggleStatus = (collegeId) => {
-    setColleges(prev =>
-      prev.map(c => {
-        if (c.id === collegeId) {
-          const newStatus = c.status === 'Active' ? 'Suspended' : 'Active';
-          showToast(
-            `${c.name} has been ${newStatus === 'Active' ? 'reactivated' : 'suspended'}.`,
-            newStatus === 'Active' ? 'success' : 'warning'
-          );
-          return { ...c, status: newStatus };
-        }
-        return c;
-      })
-    );
+  const loadColleges = async () => {
+    try {
+      setLoading(true);
+      const data = await superAdminService.getColleges();
+      const list = Array.isArray(data) ? data : [];
+      setColleges(list);
+    } catch (err) {
+      console.error('Failed to load colleges from backend:', err);
+      showToast('Could not fetch colleges from database.', 'warning');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadColleges();
+  }, []);
+
+  const handleToggleStatus = async (collegeId) => {
+    const target = colleges.find(c => c.id === collegeId);
+    if (!target) return;
+    const isCurrentlyActive = (target.status || '').toLowerCase() === 'active' || target.isActive;
+    const newStatus = isCurrentlyActive ? 'suspended' : 'active';
+
+    try {
+      await superAdminService.updateCollegeStatus(collegeId, newStatus);
+      setColleges(prev =>
+        prev.map(c => {
+          if (c.id === collegeId) {
+            return {
+              ...c,
+              status: newStatus === 'active' ? 'Active' : 'Suspended',
+              isActive: newStatus === 'active',
+              isSuspended: newStatus === 'suspended'
+            };
+          }
+          return c;
+        })
+      );
+      showToast(
+        `${target.name} has been ${newStatus === 'active' ? 'reactivated' : 'suspended'}.`,
+        newStatus === 'active' ? 'success' : 'warning'
+      );
+    } catch (err) {
+      console.error('Failed to update college status:', err);
+      showToast('Failed to update college status in database.', 'warning');
+    }
   };
 
   const handleOpenEdit = (college) => {
     setSelectedCollege(college);
     setEditFormData({
-      name: college.name,
-      domain: college.domain,
-      location: college.location,
-      contactEmail: college.contactEmail,
-      contactPhone: college.contactPhone
+      name: college.name || '',
+      domain: college.domain || '',
+      location: college.location || '',
+      contactEmail: college.contactEmail || '',
+      contactPhone: college.contactPhone || ''
     });
     setShowEditModal(true);
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!selectedCollege) return;
-    setColleges(prev =>
-      prev.map(c => (c.id === selectedCollege.id ? { ...c, ...editFormData } : c))
-    );
-    setShowEditModal(false);
-    showToast(`Updated details for ${editFormData.name || selectedCollege.name}.`);
+
+    try {
+      await superAdminService.updateCollege(selectedCollege.id, editFormData);
+      setColleges(prev =>
+        prev.map(c => (c.id === selectedCollege.id ? { ...c, ...editFormData } : c))
+      );
+      setShowEditModal(false);
+      showToast(`Updated details for ${editFormData.name || selectedCollege.name}.`);
+    } catch (err) {
+      console.error('Failed to save college edit:', err);
+      showToast('Failed to save changes in database.', 'warning');
+    }
   };
 
   const filteredColleges = colleges.filter(c => {
-    const matchesSearch =
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.slug.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.domain.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.location.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === 'All' || c.status === statusFilter;
+    const name = (c.name || '').toLowerCase();
+    const slug = (c.slug || '').toLowerCase();
+    const domain = (c.domain || '').toLowerCase();
+    const location = (c.location || '').toLowerCase();
+    const q = searchQuery.toLowerCase();
+
+    const matchesSearch = name.includes(q) || slug.includes(q) || domain.includes(q) || location.includes(q);
+    const colStatus = (c.status || (c.isActive ? 'Active' : 'Suspended')).toLowerCase();
+    const matchesStatus = statusFilter === 'All' || colStatus === statusFilter.toLowerCase();
     return matchesSearch && matchesStatus;
   });
 
@@ -204,7 +144,7 @@ export default function CollegeManagement() {
             <span>{row.name}</span>
           </div>
           <div className="text-xs text-slate-500 font-mono mt-0.5">
-            slug: {row.slug} • domain: {row.domain}
+            slug: {row.slug} • domain: {row.domain || 'N/A'}
           </div>
         </div>
       )
@@ -215,7 +155,7 @@ export default function CollegeManagement() {
       render: (val) => (
         <span className="flex items-center gap-1 text-slate-600 text-xs">
           <MapPin className="h-3.5 w-3.5 text-slate-400" />
-          {val}
+          {val || 'Not specified'}
         </span>
       )
     },
@@ -223,79 +163,103 @@ export default function CollegeManagement() {
       key: 'admins',
       label: 'Admins',
       align: 'center',
-      render: (val) => (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[#BDF9F9]/30 text-[#004D36]">
-          {val} Admins
-        </span>
-      )
+      render: (val, row) => {
+        const count = val ?? row.adminCount ?? (row.admins?.length ?? 1);
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[#BDF9F9]/30 text-[#004D36]">
+            {count} Admins
+          </span>
+        );
+      }
     },
     {
       key: 'students',
       label: 'Enrolled Students',
       align: 'center',
-      render: (val) => (
-        <span className="text-xs font-medium text-slate-800">
-          {val.toLocaleString()}
-        </span>
-      )
+      render: (val, row) => {
+        const count = val ?? row.studentCount ?? 0;
+        return (
+          <span className="text-xs font-medium text-slate-800">
+            {count.toLocaleString()}
+          </span>
+        );
+      }
     },
     {
       key: 'status',
       label: 'Status',
       align: 'center',
-      render: (val) => (
-        <Badge variant={val === 'Active' ? 'emerald' : 'rose'} size="sm">
-          {val}
-        </Badge>
-      )
+      render: (val, row) => {
+        const statusText = val || (row.isActive ? 'Active' : 'Suspended');
+        const isActive = statusText.toLowerCase() === 'active';
+        return (
+          <Badge variant={isActive ? 'emerald' : 'rose'} size="sm">
+            {isActive ? 'Active' : 'Suspended'}
+          </Badge>
+        );
+      }
     },
     {
       key: 'actions',
       label: 'Actions',
       align: 'right',
-      render: (_, row) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <button
-            onClick={() => {
-              setSelectedCollege(row);
-              setShowViewModal(true);
-            }}
-            className="p-1.5 text-slate-500 hover:text-[#009669] hover:bg-[#BDF9F9]/30 rounded-lg transition-colors"
-            title="View Details"
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => handleOpenEdit(row)}
-            className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-            title="Edit College"
-          >
-            <Edit className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => handleToggleStatus(row.id)}
-            className={`p-1.5 rounded-lg transition-colors ${row.status === 'Active'
-              ? 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'
-              : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50'
+      render: (_, row) => {
+        const isAct = (row.status || '').toLowerCase() === 'active' || row.isActive;
+        return (
+          <div className="flex items-center justify-end gap-1.5">
+            <button
+              onClick={() => {
+                setSelectedCollege(row);
+                setShowViewModal(true);
+              }}
+              className="p-1.5 text-slate-500 hover:text-[#009669] hover:bg-[#BDF9F9]/30 rounded-lg transition-colors"
+              title="View Details"
+            >
+              <Eye className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => handleOpenEdit(row)}
+              className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+              title="Edit College"
+            >
+              <Edit className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => handleToggleStatus(row.id)}
+              className={`p-1.5 rounded-lg transition-colors ${
+                isAct
+                  ? 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'
+                  : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50'
               }`}
-            title={row.status === 'Active' ? 'Suspend Institution' : 'Reactivate Institution'}
-          >
-            <Power className="h-4 w-4" />
-          </button>
-        </div>
-      )
+              title={isAct ? 'Suspend Institution' : 'Reactivate Institution'}
+            >
+              <Power className="h-4 w-4" />
+            </button>
+          </div>
+        );
+      }
     }
   ];
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px]">
+        <Loader2 className="animate-spin h-8 w-8 text-[#009669] mb-3" />
+        <p className="text-sm text-slate-500">Loading College Tenants...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       {/* Floating Notification */}
       {notification && (
         <div
-          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center gap-2 animate-in slide-in-from-bottom duration-200 ${notification.type === 'warning'
-            ? 'bg-amber-50 border-amber-200 text-amber-800'
-            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            }`}
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center gap-2 animate-in slide-in-from-bottom duration-200 ${
+            notification.type === 'warning'
+              ? 'bg-amber-50 border-amber-200 text-amber-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
         >
           {notification.type === 'warning' ? (
             <AlertTriangle className="h-4 w-4 text-amber-600" />
@@ -341,10 +305,11 @@ export default function CollegeManagement() {
               <button
                 key={status}
                 onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1 rounded-md transition-all ${statusFilter === status
-                  ? 'bg-white text-[#004D36] shadow-xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                className={`px-3 py-1 rounded-md transition-all ${
+                  statusFilter === status
+                    ? 'bg-white text-[#004D36] shadow-xs font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
                 {status}
               </button>
@@ -369,8 +334,8 @@ export default function CollegeManagement() {
         maxWidth="max-w-xl"
         footer={
           <div className="flex items-center justify-between w-full">
-            <Badge variant={selectedCollege?.status === 'Active' ? 'emerald' : 'rose'}>
-              Status: {selectedCollege?.status}
+            <Badge variant={(selectedCollege?.status || '').toLowerCase() === 'active' || selectedCollege?.isActive ? 'emerald' : 'rose'}>
+              Status: {selectedCollege?.status || (selectedCollege?.isActive ? 'Active' : 'Suspended')}
             </Badge>
             <Button onClick={() => setShowViewModal(false)} variant="secondary" size="sm">
               Close
@@ -385,14 +350,14 @@ export default function CollegeManagement() {
                 <p className="text-slate-400 font-semibold uppercase">Official Domain</p>
                 <p className="text-slate-900 font-medium text-sm mt-0.5 flex items-center gap-1">
                   <Globe className="h-3.5 w-3.5 text-[#009669]" />
-                  {selectedCollege.domain}
+                  {selectedCollege.domain || 'Not configured'}
                 </p>
               </div>
               <div>
                 <p className="text-slate-400 font-semibold uppercase">Campus Location</p>
                 <p className="text-slate-900 font-medium text-sm mt-0.5 flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5 text-[#009669]" />
-                  {selectedCollege.location}
+                  {selectedCollege.location || 'Not configured'}
                 </p>
               </div>
             </div>
@@ -402,14 +367,14 @@ export default function CollegeManagement() {
                 <p className="text-slate-400 font-semibold uppercase">Contact Email</p>
                 <p className="text-slate-900 font-medium text-sm mt-0.5 flex items-center gap-1">
                   <Mail className="h-3.5 w-3.5 text-[#009669]" />
-                  {selectedCollege.contactEmail}
+                  {selectedCollege.contactEmail || 'Not configured'}
                 </p>
               </div>
               <div>
                 <p className="text-slate-400 font-semibold uppercase">Contact Phone</p>
                 <p className="text-slate-900 font-medium text-sm mt-0.5 flex items-center gap-1">
                   <Phone className="h-3.5 w-3.5 text-[#009669]" />
-                  {selectedCollege.contactPhone}
+                  {selectedCollege.contactPhone || 'Not configured'}
                 </p>
               </div>
             </div>
@@ -417,15 +382,17 @@ export default function CollegeManagement() {
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3 rounded-xl border border-slate-200 bg-white text-center">
                 <span className="text-[11px] text-slate-500 font-semibold uppercase">Admins</span>
-                <p className="text-lg font-bold text-[#004D36] mt-0.5">{selectedCollege.admins}</p>
+                <p className="text-lg font-bold text-[#004D36] mt-0.5">{selectedCollege.admins || selectedCollege.adminCount || 1}</p>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 bg-white text-center">
                 <span className="text-[11px] text-slate-500 font-semibold uppercase">Students</span>
-                <p className="text-lg font-bold text-sky-700 mt-0.5">{selectedCollege.students.toLocaleString()}</p>
+                <p className="text-lg font-bold text-sky-700 mt-0.5">{(selectedCollege.students || selectedCollege.studentCount || 0).toLocaleString()}</p>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 bg-white text-center">
-                <span className="text-[11px] text-slate-500 font-semibold uppercase">Since</span>
-                <p className="text-sm font-bold text-slate-700 mt-1">{selectedCollege.createdAt}</p>
+                <span className="text-[11px] text-slate-500 font-semibold uppercase">Created</span>
+                <p className="text-xs font-bold text-slate-700 mt-1">
+                  {selectedCollege.createdAt ? new Date(selectedCollege.createdAt).toLocaleDateString() : 'N/A'}
+                </p>
               </div>
             </div>
 

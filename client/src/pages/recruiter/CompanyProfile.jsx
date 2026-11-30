@@ -11,9 +11,12 @@ import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import { authService, DEMO_CREDENTIALS } from '../../services/authService';
 
 export default function CompanyProfile() {
   const [saved, setSaved] = useState(false);
+  const currentUser = authService.getCurrentUser();
+  const demoFallback = DEMO_CREDENTIALS.recruiter;
 
   const [profile, setProfile] = useState({
     companyName: 'Google',
@@ -21,8 +24,8 @@ export default function CompanyProfile() {
     website: 'https://careers.google.com',
     headquarters: 'Mountain View, CA (India HQ: Bengaluru)',
     techStack: 'C++, Go, Java, Python, TypeScript, Distributed Systems',
-    recruiterName: 'Sarah Jenkins',
-    email: 'sarah.j@google.com',
+    recruiterName: currentUser?.fullName || currentUser?.name || demoFallback.fullName,
+    email: currentUser?.email || demoFallback.email,
     about: 'Google is a global technology leader focused on improving the ways people connect with information.'
   });
 

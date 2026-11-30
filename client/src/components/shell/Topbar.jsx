@@ -20,7 +20,7 @@ import Badge from '../ui/Badge';
 import BrandLogo from '../ui/BrandLogo';
 import NotificationDrawer from '../notifications/NotificationDrawer';
 import { notificationService } from '../../services/notificationService';
-import { authService } from '../../services/authService';
+import { authService, DEMO_CREDENTIALS } from '../../services/authService';
 
 export default function Topbar({ role = 'student', onMenuClick }) {
   const [showNotifications, setShowNotifications] = useState(false);
@@ -205,10 +205,24 @@ export default function Topbar({ role = 'student', onMenuClick }) {
         <div className="relative" ref={profileRef}>
           {(() => {
             const currentUser = authService.getCurrentUser();
-            const fallbackName = role === 'admin' ? 'Dr. Rajiv Menon' : role === 'college_admin' ? 'Dr. Rajesh Sharma' : role === 'recruiter' ? 'Vikram Mehta' : role === 'superadmin' ? 'Platform Administrator' : role === 'alumni' ? 'Vikram Malhotra' : 'Aditya Sharma';
-            const fallbackEmail = role === 'admin' ? 'tpo@apex.edu' : role === 'college_admin' ? 'admin@apex.edu' : role === 'recruiter' ? 'recruiter@cloudscale.example.com' : role === 'superadmin' ? 'admin@carrersync.internal' : role === 'alumni' ? 'alumni@apex.edu' : 'aditya.sharma@apex.edu';
-            const displayName = currentUser?.fullName || fallbackName;
-            const displayEmail = currentUser?.email || fallbackEmail;
+            const normalizedRole =
+              role === 'admin'
+                ? 'tpo_admin'
+                : role === 'college-admin'
+                ? 'college_admin'
+                : role === 'super-admin'
+                ? 'superadmin'
+                : role;
+            const roleCreds = DEMO_CREDENTIALS[normalizedRole] || DEMO_CREDENTIALS[role] || DEMO_CREDENTIALS.student;
+            const displayName =
+              currentUser?.fullName ||
+              currentUser?.name ||
+              roleCreds?.fullName ||
+              'Authenticated User';
+            const displayEmail =
+              currentUser?.email ||
+              roleCreds?.email ||
+              'user@carrersync.io';
 
             return (
               <>

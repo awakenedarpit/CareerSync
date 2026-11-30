@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   LogOut,
@@ -14,51 +14,91 @@ import { studentNavItems, adminNavItems, recruiterNavItems, superAdminNavItems, 
 import Avatar from '../ui/Avatar';
 import Badge from '../ui/Badge';
 import BrandLogo from '../ui/BrandLogo';
+import { authService, DEMO_CREDENTIALS } from '../../services/authService';
+import { useAuth } from '../../context/AuthContext';
 
 export default function Sidebar({ role = 'student', isOpen, onClose }) {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const [currentUser, setCurrentUser] = useState(() => user || authService.getCurrentUser());
+
+  useEffect(() => {
+    setCurrentUser(user || authService.getCurrentUser());
+  }, [user]);
+
+  // Synchronize on cross-tab storage events or local profile updates
+  useEffect(() => {
+    function handleStorageChange() {
+      setCurrentUser(authService.getCurrentUser());
+    }
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  // Map to canonical demo credentials from authService
+  const normalizedRole =
+    role === 'admin'
+      ? 'tpo_admin'
+      : role === 'college-admin'
+      ? 'college_admin'
+      : role === 'super-admin'
+      ? 'superadmin'
+      : role;
+
+  const roleCreds = DEMO_CREDENTIALS[normalizedRole] || DEMO_CREDENTIALS[role] || DEMO_CREDENTIALS.student;
+
   let navItems = studentNavItems;
   let roleLabel = 'Student Portal';
   let roleBadgeVariant = 'aqua';
   let RoleIcon = GraduationCap;
-  let userName = 'Priya Sharma';
-  let userEmail = 'priya.cs21@college.edu';
 
-  if (role === 'admin') {
+  if (role === 'admin' || role === 'tpo_admin') {
     navItems = adminNavItems;
     roleLabel = 'T&P Admin';
     roleBadgeVariant = 'mint';
     RoleIcon = Shield;
-    userName = 'Dr. Rajiv Menon';
-    userEmail = 'head.tnp@college.edu';
   } else if (role === 'college_admin' || role === 'college-admin') {
     navItems = collegeAdminNavItems;
     roleLabel = 'College Admin';
     roleBadgeVariant = 'aqua';
     RoleIcon = Building;
-    userName = 'Prof. S. Ramakrishnan';
-    userEmail = 'principal@college.edu';
   } else if (role === 'alumni') {
     navItems = alumniNavItems;
     roleLabel = 'Alumni Portal';
     roleBadgeVariant = 'emerald';
     RoleIcon = GraduationCap;
-    userName = 'Ananya Deshmukh';
-    userEmail = 'ananya.deshmukh@alumni.edu';
   } else if (role === 'recruiter') {
     navItems = recruiterNavItems;
     roleLabel = 'Recruiter Portal';
     roleBadgeVariant = 'emerald';
     RoleIcon = Building;
-    userName = 'Sarah Jenkins';
-    userEmail = 'sarah.j@techcorp.io';
-  } else if (role === 'superadmin') {
+  } else if (role === 'superadmin' || role === 'super_admin') {
     navItems = superAdminNavItems;
     roleLabel = 'Super Admin';
     roleBadgeVariant = 'rose';
     RoleIcon = ShieldAlert;
-    userName = 'Platform Administrator';
-    userEmail = 'superadmin@carrersync.io';
   }
+
+  // Derive dynamic user details: prioritize actual authenticated user, fall back to canonical demo identity
+  const userName =
+    currentUser?.fullName ||
+    currentUser?.name ||
+    roleCreds?.fullName ||
+    'Authenticated User';
+
+  const userEmail =
+    currentUser?.email ||
+    roleCreds?.email ||
+    'user@carrersync.io';
+
+  const handleSignOut = () => {
+    if (logout) {
+      logout();
+    } else {
+      authService.logout();
+    }
+    navigate('/auth/login');
+  };
 
   // Handle Escape key to close sidebar on mobile
   useEffect(() => {
@@ -156,21 +196,36 @@ export default function Sidebar({ role = 'student', isOpen, onClose }) {
         {/* User Footer Profile */}
         <div className="border-t border-[#BACBC0]/30 p-3 bg-[#BDF9F9]/20">
           <div className="flex items-center justify-between p-2 rounded-lg hover:bg-white transition-colors">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              to={
+                role === 'student'
+                  ? '/student/profile'
+                  : role === 'admin' || role === 'tpo_admin'
+                  ? '/admin/settings'
+                  : role === 'recruiter'
+                  ? '/recruiter/profile'
+                  : role === 'superadmin' || role === 'super_admin'
+                  ? '/super-admin/settings'
+                  : `/${role}/profile`
+              }
+              className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-85 transition-opacity"
+              title="View Profile & Settings"
+            >
               <Avatar name={userName} size="sm" status="online" />
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#002020] truncate">{userName}</p>
                 <p className="text-[11px] text-[#5E7266] truncate">{userEmail}</p>
               </div>
-            </div>
-            <Link
-              to="/auth/login"
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
               title="Sign out"
               aria-label="Sign out of CarrerSync"
-              className="p-1.5 text-[#6B7B71] hover:text-rose-600 rounded-md hover:bg-rose-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#02E8A7]"
+              className="p-1.5 text-[#6B7B71] hover:text-rose-600 rounded-md hover:bg-rose-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#02E8A7] cursor-pointer"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            </button>
           </div>
         </div>
       </aside>
