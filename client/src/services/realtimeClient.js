@@ -76,8 +76,20 @@ class RealtimeClient {
 
     try {
       const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+      const isLocalhost =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const configuredWsUrl = import.meta.env.VITE_WS_URL;
+
+      // Serverless deployments (e.g. Vercel) do not expose a :5050 WebSocket port.
+      // Enter simulation/polling fallback cleanly when no VITE_WS_URL is configured off-localhost.
+      if (!configuredWsUrl && !isLocalhost) {
+        this.simulationMode = true;
+        this._emitLocal('connected', { isConnected: true, simulated: true });
+        return;
+      }
+
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsHost = import.meta.env.VITE_WS_URL || `${wsProtocol}//${window.location.hostname}:5050/ws`;
+      const wsHost = configuredWsUrl || `${wsProtocol}//${window.location.hostname}:5050/ws`;
       const wsUrl = `${wsHost}?token=${encodeURIComponent(token || 'guest')}`;
 
       this.socket = new WebSocket(wsUrl);

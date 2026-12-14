@@ -1,6 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import request from 'supertest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import app from '../src/app';
+import vercelHandler from '../../api/index';
+import { LocalStorageEngine } from '../src/storage/local.storage';
 import { getHealthData, getApiHealthData } from '../src/routes/health.routes';
 import { closeDatabaseConnections } from '../src/db/client';
 
@@ -93,6 +98,59 @@ describe('Phase 19 — Deployment Configuration & Health Verification', () => {
   describe('Database Pool Termination', () => {
     it('closeDatabaseConnections executes safely and empties pool cache', async () => {
       await expect(closeDatabaseConnections()).resolves.toBeUndefined();
+    });
+  });
+
+  describe('Vercel Serverless Deployment Configuration', () => {
+    const originalVercel = process.env.VERCEL;
+    const originalUploadDir = process.env.UPLOAD_DIR;
+    const originalLocalDir = process.env.STORAGE_LOCAL_DIRECTORY;
+
+    afterEach(() => {
+      if (originalVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = originalVercel;
+
+      if (originalUploadDir === undefined) delete process.env.UPLOAD_DIR;
+      else process.env.UPLOAD_DIR = originalUploadDir;
+
+      if (originalLocalDir === undefined) delete process.env.STORAGE_LOCAL_DIRECTORY;
+      else process.env.STORAGE_LOCAL_DIRECTORY = originalLocalDir;
+    });
+
+    it('api/index.ts exports the Express app and serves /api/v1/health', async () => {
+      const res = await request(vercelHandler).get('/api/v1/health');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty('status', 'healthy');
+      expect(res.body).toHaveProperty('service', 'carrersync-server');
+    });
+
+    it('LocalStorageEngine resolves relative upload directory under /tmp when VERCEL=1', () => {
+      process.env.VERCEL = '1';
+      delete process.env.UPLOAD_DIR;
+      process.env.STORAGE_LOCAL_DIRECTORY = 'carrersync-vercel-test-uploads';
+
+      const engine = new LocalStorageEngine();
+      const expectedDir = path.resolve('/tmp', 'carrersync-vercel-test-uploads');
+      expect(fs.existsSync(expectedDir)).toBe(true);
+      engine.clearAllFilesSync();
+      fs.rmSync(expectedDir, { recursive: true, force: true });
+    });
+
+    it('vercel.json routes /api/* and /health to /api and installs client & server deps', () => {
+      const vercelConfigPath = path.resolve(__dirname, '../../vercel.json');
+      const vercelConfig = JSON.parse(fs.readFileSync(vercelConfigPath, 'utf-8'));
+
+      expect(vercelConfig.buildCommand).toBe('npm run build --prefix client');
+      expect(vercelConfig.outputDirectory).toBe('client/dist');
+      expect(vercelConfig.installCommand).toContain('npm install --prefix client');
+      expect(vercelConfig.installCommand).toContain('npm install --prefix server');
+      expect(vercelConfig.rewrites).toEqual(
+        expect.arrayContaining([
+          { source: '/api/(.*)', destination: '/api' },
+          { source: '/health', destination: '/api' },
+          { source: '/(.*)', destination: '/index.html' }
+        ])
+      );
     });
   });
 });

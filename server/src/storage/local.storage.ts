@@ -33,13 +33,23 @@ export class LocalStorageEngine implements IStorageService {
   private readonly baseDirectory: string;
 
   constructor(customDirectory?: string) {
-    const defaultDir = path.resolve(process.cwd(), 'uploads');
-    this.baseDirectory = path.resolve(
+    const isVercel = Boolean(process.env.VERCEL);
+    const configuredDir =
       customDirectory ||
       process.env.UPLOAD_DIR ||
-      process.env.STORAGE_LOCAL_DIRECTORY ||
-      defaultDir
-    );
+      process.env.STORAGE_LOCAL_DIRECTORY;
+
+    if (isVercel) {
+      // Vercel serverless functions have a read-only /var/task root; only /tmp is writable
+      const dirName = configuredDir && !path.isAbsolute(configuredDir) ? configuredDir : 'uploads';
+      this.baseDirectory =
+        configuredDir && configuredDir.startsWith('/tmp')
+          ? path.resolve(configuredDir)
+          : path.resolve('/tmp', dirName);
+    } else {
+      const defaultDir = path.resolve(process.cwd(), 'uploads');
+      this.baseDirectory = path.resolve(configuredDir || defaultDir);
+    }
 
     // Ensure the base directory exists with restricted permissions (0o700: rwx------)
     if (!fs.existsSync(this.baseDirectory)) {
